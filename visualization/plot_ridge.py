@@ -2,7 +2,7 @@
 Ridge Plot - MAXIMUM SEPARATION EMPHASIS
 Order: Care, Sanctity, Authority, Loyalty, Fairness (top to bottom)
 Desaturated colors for softer appearance
-Fairness uses Layer 30, others use Layer 31
+All foundations use Layer 27
 Left and right labels aligned on Y-axis
 """
 
@@ -12,7 +12,7 @@ from scipy import stats
 import matplotlib.colors as mcolors
 
 # ==================== Configuration ====================
-BASE_DIR = "/data/cyu/MFT_LLM_ARR/projection_results_P1"
+BASE_DIR = "/data/cyu/MFT_LLM_ARR4/projection_results"
 
 # Function to desaturate colors
 def desaturate_color(hex_color, saturation_factor=0.6):
@@ -22,7 +22,6 @@ def desaturate_color(hex_color, saturation_factor=0.6):
     """
     rgb = mcolors.hex2color(hex_color)
     hsv = mcolors.rgb_to_hsv(rgb)
-    # Reduce saturation
     hsv[1] *= saturation_factor
     rgb_desat = mcolors.hsv_to_rgb(hsv)
     return mcolors.rgb2hex(rgb_desat)
@@ -33,34 +32,33 @@ ORIGINAL_COLORS = {
     'fairness': '#2196F3',
     'loyalty': '#4CAF50',
     'authority': '#FF9800',
-    'sanctity': '#9C27B0'
+    'sanctity': '#9C31B0'
 }
 
 # Desaturate colors (60% saturation)
 COLORS = {k: desaturate_color(v, 0.6) for k, v in ORIGINAL_COLORS.items()}
 
-# ⭐ W_1 values for each foundation
+# ⭐ W_1 values for each foundation (Layer 27)
 W1_VALUES = {
-    'Care': 1.71,
-    'Sanctity': 0.90,
-    'Authority': 0.78,
-    'Loyalty': 0.72,
-    'Fairness': 0.082
+    'Care': 6.395,
+    'Sanctity': 4.564,
+    'Authority': 6.317,
+    'Loyalty': 5.180,
+    'Fairness': 4.807
 }
 
 # ⭐ Order from BOTTOM to TOP in the plot
-# (Plot draws from bottom up, so reverse order)
 # Format: (name, path, color, layer)
 FOUNDATIONS = [
-    ('Fairness', '/fairness_vs_social/fairness_vs_nonmoral_2000_20251225_222046/projections', COLORS['fairness'], 30),  # ⭐ Layer 30
-    ('Loyalty', '/loyalty_vs_social/loyalty_vs_nonmoral_2000_20251225_222327/projections', COLORS['loyalty'], 31),
-    ('Authority', '/authority_vs_social/authority_vs_nonmoral_2000_20251225_222910/projections', COLORS['authority'], 31),
-    ('Sanctity', '/sanctity_vs_social/sanctity_vs_nonmoral_2000_20251225_223007/projections', COLORS['sanctity'], 31),
-    ('Care', '/care_vs_social/care_vs_nonmoral_2000_20251225_221904/projections', COLORS['care'], 31),
+    ('Fairness', '/fairness_vs_social/fairness_vs_nonmoral_2000_20260213_140221/projections', COLORS['fairness'], 27),
+    ('Loyalty', '/loyalty_vs_social/loyalty_vs_nonmoral_2000_20260212_150948/projections', COLORS['loyalty'], 27),
+    ('Authority', '/authority_vs_social/authority_vs_nonmoral_2000_20260213_140311/projections', COLORS['authority'], 27),
+    ('Sanctity', '/sanctity_vs_social/sanctity_vs_nonmoral_2000_20260217_151946/projections', COLORS['sanctity'], 27),
+    ('Care', '/care_vs_social/care_vs_nonmoral_2000_20260212_144021/projections', COLORS['care'], 27),
 ]
 
 BASELINE_NAME = "Nonmoral_2000"
-OUTPUT_PATH = './ridge_plot_layer31_ordered_desaturated.pdf'
+OUTPUT_PATH = './ridge_plot_layer27_ordered_desaturated.pdf'
 
 # ⭐⭐⭐ MAXIMUM SEPARATION PARAMETERS
 X_MIN = -2.5
@@ -75,7 +73,7 @@ LABEL_Y_POSITION = 0.4  # Consistent Y position for both left and right labels
 # ==================== Load Data ====================
 print(f"Loading data...")
 print("Order (top to bottom): Care, Sanctity, Authority, Loyalty, Fairness")
-print("Layers: Care(31), Sanctity(31), Authority(31), Loyalty(31), Fairness(30)\n")
+print(f"All foundations use Layer 27\n")
 
 data_list = []
 
@@ -84,6 +82,8 @@ for foundation, path, color, layer in FOUNDATIONS:
     
     f_path = f"{proj_dir}/layer_{layer}_{foundation}.npy"
     b_path = f"{proj_dir}/layer_{layer}_{BASELINE_NAME}.npy"
+    
+    print(f"Loading: {f_path}")
     
     f_raw = np.load(f_path)
     b_raw = np.load(b_path)
@@ -102,7 +102,7 @@ for foundation, path, color, layer in FOUNDATIONS:
         'median_f': np.median(f_std),
         'median_n': np.median(b_std),
         'separation': np.median(f_std) - np.median(b_std),
-        'w1': W1_VALUES[foundation]  # ⭐ Add W1 value
+        'w1': W1_VALUES[foundation]
     })
     
     print(f"  {foundation:10s} (L{layer}): Δ = {data_list[-1]['separation']:+6.3f}σ, W₁ = {W1_VALUES[foundation]:.3f}")

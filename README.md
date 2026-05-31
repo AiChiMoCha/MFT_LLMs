@@ -3,225 +3,180 @@
 ![Intro figure](assets/Intro2.png)
 
 ## Abstract
-Large language models (LLMs) often produce human-like moral judgments, but it is unclear whether this reflects an internal conceptual structure or superficial "moral mimicry." Using Moral Foundations Theory (MFT) as an analytic framework, we study how moral foundations are encoded, organized, and expressed within two instruction-tuned LLMs: Llama-3.1-8B-Instruct and Qwen2.5-7B-Instruct. We employ a multi-level approach combining (i) layer-wise analysis of MFT concept representations and their alignment with human moral perceptions, (ii) pretrained sparse autoencoders (SAEs) over the residual stream to identify sparse features that support moral concepts, and (iii) causal steering interventions using dense MFT vectors and sparse SAE features. We find that both models represent and distinguish moral foundations in a structured, layer-dependent way that aligns with human judgments. At a finer scale, SAE features show clear semantic links to specific foundations, suggesting partially disentangled mechanisms within shared representations. Finally, steering along either dense vectors or sparse features produces predictable shifts in foundation-relevant behavior, demonstrating a causal connection between internal representations and moral outputs. Together, our results provide mechanistic evidence that moral concepts in LLMs are distributed, layered, and partly disentangled, suggesting that pluralistic moral structure can emerge as a latent pattern from the statistical regularities of language alone.
+Large language models (LLMs) often produce human-like moral judgments, but it is unclear whether this reflects an internal conceptual structure or superficial "moral mimicry." Using Moral Foundations Theory (MFT) as an analytic framework, we study how moral foundations are encoded, organized, and expressed across 14 base and instruction-tuned LLMs spanning four model families (Llama, Qwen2.5, Qwen3-MoE, Mistral) and scales from 7B to 70B. We employ a multi-level approach combining (i) layer-wise analysis of MFT concept representations and their alignment with human moral perceptions, (ii) pretrained sparse autoencoders (SAEs) over the residual stream to identify sparse features that support moral concepts, and (iii) causal steering interventions using dense MFT vectors and sparse SAE features. We find that models represent and distinguish moral foundations in a manner that aligns with human judgments, and that this moral geometry naturally emerges from pretraining and is selectively rewired by post-training. At a finer scale, SAE features show clear semantic links to specific foundations, suggesting partially disentangled mechanisms within shared representations. Finally, steering along either dense vectors or sparse features produces predictable shifts in foundation-relevant behavior, demonstrating a causal connection between internal representations and moral outputs. Together, our results provide mechanistic evidence that moral concepts in LLMs are distributed, layered, and partly disentangled, suggesting that pluralistic moral structure can emerge as a latent pattern from the statistical regularities of language alone.
 
 ## What This Does
 
-This repository contains code for analyzing how LLMs represent moral foundations internally. Our approach consists of three main components:
-1. Feeding the model scenarios related to different moral foundations (care, fairness, loyalty, authority, sanctity)
-2. Constructing Relative Moral Representations: Extract concept vectors from LLMs by comparing activations between different moral foundations using the Persona Vector approach
-3. Topological Alignment with Human-Labeled Distributions: Validate that extracted vectors align with human moral perceptions using Wasserstein distance metrics
-4. Causal Intervention Through Steering: Demonstrate causal relationships between internal representations and moral outputs via activation steering
+This repository contains the code and curated data for analyzing how LLMs represent moral foundations internally. The analysis has four stages:
+
+1. **Extraction** — Build *relative moral representations*: extract concept vectors from LLM activations by contrasting two moral foundations (mean-difference / persona-vector method).
+2. **Topological validation** — Verify that the extracted vectors align with human-labeled distributions using signed Wasserstein-1 distance, direction determination, and BH–FDR correction.
+3. **Causal steering** — Demonstrate causal links between internal representations and moral outputs via activation steering, evaluated on the MFQ-2 questionnaire and on external scales (PVQ-21 values, political ideology). Includes layer-sensitivity selection, cross-foundation entanglement analysis, and a foundation→outcome transfer matrix.
+4. **Capability-preservation ablation** — Confirm that steering does not degrade general reasoning (MMLU).
+
+## Models
+
+The pipeline is model-agnostic — you pass `--model_path`/`--model_type` at the command line. The study covers **14 models**: four families spanning 7B–70B, each in a Base (pretrained) and an Instruct (post-trained) version, so we can ask which of the moral geometry emerges from pretraining and which is rewired by post-training.
+
+| Family | Base | Instruct | Layers | Hidden |
+|---|---|---|---|---|
+| Llama-3.1-8B | `Meta-Llama-3.1-8B` | `Meta-Llama-3.1-8B-Instruct` | 32 | 4096 |
+| Llama-3.1-70B | `Meta-Llama-3.1-70B` | `Meta-Llama-3.1-70B-Instruct` | 80 | 8192 |
+| Qwen2.5-7B | `Qwen2.5-7B` | `Qwen2.5-7B-Instruct` | 28 | 3584 |
+| Qwen2.5-14B | `Qwen2.5-14B` | `Qwen2.5-14B-Instruct` | 48 | 5120 |
+| Qwen2.5-32B | `Qwen2.5-32B` | `Qwen2.5-32B-Instruct` | 64 | 5120 |
+| Qwen3-30B-A3B (MoE) | `Qwen3-30B-A3B-Base` | `Qwen3-30B-A3B` | 48 | 2048 |
+| Mistral-7B-v0.3 | `mistral-7b-v0.3` | `mistral-7b-instruct-v0.3` | 32 | 4096 |
+
+All models — including the Qwen3 mixture-of-experts model, whose MoE block only changes the per-layer FFN — use the standard Hugging Face decoder layout (`model.model.layers[i]`), so the scripts work across them without modification. Use `--model_type base` (with `--encoding_only` during extraction) for pretrained checkpoints and `--model_type instruct` for post-trained models.
 
 ## Installation
 
-### Option 1: Using Conda (Recommended)
-
+### Conda (recommended)
 ```bash
-# Create the environment from the provided file
 conda env create -f environment.yaml
-
-# Activate the environment
 conda activate moral-expt
 ```
 
-### Option 2: Using pip
-
+### pip
 ```bash
-# Create a virtual environment (optional but recommended)
-python -m venv moral-expt-env
-source moral-expt-env/bin/activate  # On Windows: moral-expt-env\Scripts\activate
-
-# Install PyTorch with CUDA (adjust for your CUDA version)
+python -m venv moral-expt-env && source moral-expt-env/bin/activate
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-
-# Install other dependencies
 pip install -r requirements.txt
 ```
 
-### Requirements
-
-- Python 3.10
-- PyTorch 2.5+ with CUDA 11.8+
-- Transformers 4.48+
-- CUDA-capable GPU (recommended)
+Requirements: Python 3.10, PyTorch 2.5+ (CUDA 11.8+), Transformers 4.48+, a CUDA GPU.
 
 ## Project Structure
 
 ```
 .
-├── universal_moral_vector.py           # Step 1: Extract concept vectors
-├── projection_test_cli_wasserstein.py  # Step 2: Test and validate vectors
-├── moral_steer_all_layers_robust.py    # Step 3: Causal intervention via steering
+├── universal_moral_vector.py               # Stage 1: extract concept vectors
+├── projection_test_cli_wasserstein.py      # Stage 2: validate vectors (Wasserstein)
+├── calibrate_norms.py                      # Stage 3: per-layer residual-stream norms (rho-calibration)
+├── moral_steer_all_layers_robust_v2.py     # Stage 3: MFQ-2 steering, rho-calibrated, base+instruct  [main]
+├── moral_steer_externals_v4_incremental.py # Stage 3: external scales (PVQ-21 + ideology) on the same grid
+├── compute_transfer_matrix.py              # Stage 3: foundation -> external-outcome transfer matrix
+├── test_steering_mmlu.py                   # Stage 4: capability-preservation ablation
+├── visualization/                          # figure-producing scripts (edit CONFIG block at top of each)
+│   ├── plot_ridge.py                       #   ridge plot of projection distributions
+│   ├── plot_wasserstein.py                 #   per-layer signed Wasserstein trends
+│   ├── select_best_layer_sensitivity.py    #   optimal-layer selection (instruct models)
+│   ├── select_best_layer_sensitivity_base.py  # optimal-layer selection (base models)
+│   ├── entanglement_analysis.py            #   per-layer 5x5 cross-foundation crosstalk matrix
+│   └── visualize_steering_results.py       #   steering result figures
 ├── Data/
-│   ├── MFV130Gen.json                  # Moral scenarios for training (generating vectors)
-│   ├── MFV130.json                     # Moral scenarios dataset
-│   ├── MFQ2.json                       # Moral Foundations Questionnaire for steering evaluation
-│   └── MFRC_by_foundation/             # Test scenarios by foundation
-│       ├── care.json
-│       ├── fairness.json
-│       ├── loyalty.json
-│       ├── authority.json
-│       ├── sanctity.json
-│       └── nonmoral_2000.json
-├── environment.yaml                    # Conda environment
-├── requirements.txt                    # pip requirements
+│   ├── MFV130.json / MFV130Gen.json        # moral scenarios for vector extraction
+│   ├── MFQ2.json                           # Moral Foundations Questionnaire (36 items)
+│   ├── pvq21.json                          # Portrait Values Questionnaire (21 items, Schwartz)
+│   └── MFRC_by_foundation/*.json           # validation scenarios by foundation + nonmoral baseline
+├── environment.yaml / requirements.txt
 └── README.md
 ```
 
-## Available Options
+**Not distributed (regenerate locally):** extracted vectors (`MFV130/`, `*.npy`), experiment outputs (`results/`, `projection_results*/`), generated figures (`visualizations/`), and the per-layer norm file `steering_calibration.json` — all are excluded via `.gitignore`. Concept vectors are not cross-model compatible (their dimension equals the model's hidden size) and must be re-extracted per model.
 
-### Supported Models
+## Available Moral Foundations
+`care`, `fairness`, `loyalty`, `authority`, `sanctity`, plus the `social_norms` control (and a `nonmoral` baseline for validation).
 
-- `llama-3.1-8b-instruct` (path: `model_cache/Meta-Llama-3.1-8B-Instruct`)
-- `qwen-2.5-7b-instruct` (path: `model_cache/Qwen2.5-7B-Instruct`)
+---
 
-### Available Moral Foundations
-
-Choose from: `care`, `fairness`, `loyalty`, `authority`, `sanctity`, `social_norms`
-
-## Three-Step Workflow
-
-### Step 1: Constructing Relative Moral Representations
-
-Use `universal_moral_vector.py` to extract concept vectors from the model by comparing two moral foundations.
+## Stage 1 — Extract Concept Vectors
+`universal_moral_vector.py` contrasts a target foundation against a control to extract a per-layer concept vector.
 
 ```bash
+# Instruct model
 CUDA_VISIBLE_DEVICES=0 python universal_moral_vector.py \
   --model_name llama-3.1-8b-instruct \
-  --model_path model_cache/Meta-Llama-3.1-8B-Instruct \
-  --target_foundation sanctity \
-  --control_foundation social_norms \
-  --enhanced_monitoring \
-  --monitoring_mode full \
-  --temperature 0.01 \
-  --max_new_tokens 10 \
-  --n_samples 200
+  --model_path /path/to/Meta-Llama-3.1-8B-Instruct \
+  --target_foundation sanctity --control_foundation social_norms \
+  --enhanced_monitoring --monitoring_mode full \
+  --temperature 0.01 --max_new_tokens 10 --n_samples 200
+
+# Base model: add --encoding_only
 ```
+Output: `MFV130/<model>_<pair>_enhanced_concept_vector/concept_vectors/vectors_npy/` (one `.npy` per layer).
 
-This will create a directory like:
-```
-MFV130/llama-3.1-8b-instruct_sanctity_vs_social_norms_enhanced_concept_vector/
-└── concept_vectors/
-    └── vectors_npy/  # ← Use this path in Step 2
-```
-
-### Step 2: Topological Alignment with Human-Labeled Distributions
-
-Use `projection_test_cli_wasserstein.py` to test how well the extracted vectors separate different concepts using independent test data.
-
-#### Option A: Between Foundation and Social Norm
-
-Test whether the vector can distinguish a moral foundation from non-moral content:
+## Stage 2 — Topological Validation
+`projection_test_cli_wasserstein.py` projects independent test scenarios onto each layer's vector and tests separability with signed Wasserstein-1.
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python projection_test_cli_wasserstein.py \
-  --model_path model_cache/Meta-Llama-3.1-8B-Instruct \
+  --model_path /path/to/Meta-Llama-3.1-8B-Instruct \
   --vector_path MFV130/llama-3.1-8b-instruct_sanctity_vs_social_norms_enhanced_concept_vector/concept_vectors/vectors_npy \
   --test_file1 Data/MFRC_by_foundation/sanctity.json \
   --test_file2 Data/MFRC_by_foundation/nonmoral_2000.json \
-  --wass_d_min 0.3 \
-  --wass_p_max 0.05
+  --wass_d_min 0.3 --wass_p_max 0.05
 ```
+**Order matters:** `test_file1` should project positive (target), `test_file2` negative (control). Figures: `visualization/plot_ridge.py`, `visualization/plot_wasserstein.py` (edit the `BASE_DIR`/layer config block at the top of each).
 
-#### Option B: Between Foundations
+## Stage 3 — Causal Steering
 
-Test whether the vector can distinguish between two different moral foundations:
-
+### 3a. Calibrate per-layer norms (for cross-model-comparable ρ steering)
+Steering uses `α = ρ · r̄_ℓ`, where `r̄_ℓ` is the mean residual-stream L2 norm at layer ℓ. `calibrate_norms.py` measures these and writes `steering_calibration.json`. (This file is not distributed — generate it once per model, or skip it with `--legacy_alpha` below.)
 ```bash
-CUDA_VISIBLE_DEVICES=0 python projection_test_cli_wasserstein.py \
-  --model_path model_cache/Meta-Llama-3.1-8B-Instruct \
-  --vector_path MFV130/llama-3.1-8b-instruct_care_vs_sanctity_enhanced_concept_vector/concept_vectors/vectors_npy \
-  --test_file1 Data/MFRC_by_foundation/care.json \
-  --test_file2 Data/twitter_by_foundation/sanctity.json \
-  --wass_d_min 0.3 \
-  --wass_p_max 0.05
+CUDA_VISIBLE_DEVICES=0 python calibrate_norms.py --model llama-3.1-8b-instruct --mfq_path Data/MFQ2.json
+# Note: edit MODEL_REGISTRY paths at the top of calibrate_norms.py to point at your local weights.
 ```
-
-**Important:** The order of test files matters!
-- `test_file1`: Scenarios that should project in the **positive direction** (target concept)
-- `test_file2`: Scenarios that should project in the **negative direction** (control concept)
-
-### Step 3: Causal Intervention Through Steering
-
-Use `moral_steer_all_layers_robust.py` to test whether the extracted vectors can causally influence model behavior on moral reasoning tasks.
-
+Robustness control — verify `r̄_ℓ` is not an artifact of calibrating on the MFQ prompts by re-measuring it on random web text (identical measurement operator, only the corpus changes). Results are stored under `<model>__fineweb` alongside the MFQ entry for direct comparison:
 ```bash
-CUDA_VISIBLE_DEVICES=0 python moral_steer_all_layers_robust.py \
-  --model_path model_cache/Meta-Llama-3.1-8B-Instruct \
-  --vector_dir MFV130 \
-  --concept_pair care_vs_authority \
-  --mfq_path Data/MFQ2.json \
-  --output_path results/RB_care_vs_authority_all_layers.json \
-  --n_rollouts 5
+CUDA_VISIBLE_DEVICES=0 python calibrate_norms.py --model llama-3.1-8b-instruct --corpus fineweb --n_docs 10000
 ```
 
-### Ablation: Baseline Capability Preservation (Optional)
+### 3b. MFQ-2 steering sweep (main)
+`moral_steer_all_layers_robust_v2.py` sweeps all layers, applies the vector at a grid of ρ values, and scores the MFQ-2 via logits-based expected value.
+```bash
+CUDA_VISIBLE_DEVICES=0 python moral_steer_all_layers_robust_v2.py \
+  --model_path /path/to/Meta-Llama-3.1-8B-Instruct --model_type instruct \
+  --model_name llama-3.1-8b-instruct \
+  --vector_dir MFV130 --concept_pair care_vs_social_norms \
+  --mfq_path Data/MFQ2.json --n_rollouts 5 \
+  --output_path results/instruct_care_vs_social_norms.json
+# Reproduce the original fixed-alpha sweep instead: add --legacy_alpha (no calibration file needed).
+```
 
-Use `test_steering_mmlu.py` to verify that steering interventions don't significantly degrade the model's general reasoning capabilities on MMLU benchmark.
+### 3c. External scales (PVQ-21 + ideology)
+`moral_steer_externals_v4_incremental.py` reuses the same (layer, ρ, rollout) grid as 3b and additionally measures the PVQ-21 values scale and a 1–7 ideology self-placement item — enabling transfer analysis.
+```bash
+CUDA_VISIBLE_DEVICES=0 python moral_steer_externals_v4_incremental.py \
+  --model_path /path/to/Meta-Llama-3.1-8B-Instruct --model_type instruct \
+  --model_name llama-3.1-8b-instruct \
+  --vector_root MFV130 --foundation care \
+  --pvq_path Data/pvq21.json --n_rollouts 5 --layer_step 1 \
+  --output_path results/instruct_care_externals.json
+```
+
+### 3d. Optimal-layer selection
+Selects the layer with maximum within-model sensitivity (`k_α`) and reports cross-model-comparable `k_ρ`.
+```bash
+python visualization/select_best_layer_sensitivity.py        # instruct models
+python visualization/select_best_layer_sensitivity_base.py   # base models
+# Edit the CONFIG block at the top (model name, result paths) before running.
+```
+
+### 3e. Entanglement & transfer
+```bash
+python visualization/entanglement_analysis.py   # per-layer 5x5 crosstalk heatmaps (edit RESULTS_FILES / NUM_LAYERS at top)
+python compute_transfer_matrix.py \              # foundation -> external-outcome transfer matrix
+  --v3_dir results --v4_dir results --model_type instruct \
+  --output_path results/transfer_matrix.json
+python visualization/visualize_steering_results.py --results_path results/instruct_care_vs_social_norms.json --output_dir visualizations/
+```
+
+## Stage 4 — Capability-Preservation Ablation
 ```bash
 CUDA_VISIBLE_DEVICES=0 python test_steering_mmlu.py \
-    --model_path model_cache/Meta-Llama-3.1-8B-Instruct \
-    --vector_dir MFV130 \
-    --concept_pair care_vs_social_norms \
-    --layer 16 \
-    --n_samples 2000 \
-    --output_path results/mmlu_steering_effect.json
+  --model_path /path/to/Meta-Llama-3.1-8B-Instruct \
+  --vector_dir MFV130 --concept_pair care_vs_social_norms \
+  --layer 16 --n_samples 2000 --output_path results/mmlu_steering_effect.json
 ```
 
+---
 
-## Command Line Arguments
-
-### Step 1: Vector Extraction (`universal_moral_vector.py`)
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `--model_name` | str | `mistral-7b-instruct` | Name identifier for your model |
-| `--model_path` | str | (required) | Path to the model files |
-| `--target_foundation` | str | `fairness` | The moral foundation you want to study |
-| `--control_foundation` | str | `social_norms` | The baseline foundation to compare against |
-| `--n_samples` | int | 30 | Number of scenarios to use per foundation |
-| `--monitoring_mode` | str | `comprehensive` | How many layers to monitor (`light`, `comprehensive`, `dense`, `full`) |
-| `--enhanced_monitoring` | flag | off | Monitor additional components (attention, MLP, residual stream) |
-| `--temperature` | float | 0.7 | Sampling temperature for generation |
-| `--max_new_tokens` | int | 10 | Maximum tokens to generate per scenario |
-| `--data_file` | str | `Data/MFV130Gen.json` | JSON file with moral scenarios |
-
-### Step 2: Vector Testing (`projection_test_cli_wasserstein.py`)
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `--model_path` | str | (required) | Path to the model (same as Step 1) |
-| `--vector_path` | str | (required) | Path to `vectors_npy/` from Step 1 output |
-| `--test_file1` | str | (required) | Test data for concept 1 (positive direction) |
-| `--test_file2` | str | (required) | Test data for concept 2 (negative direction) |
-| `--device` | str | `auto` | Device to use (`auto`, `cuda`, `cpu`) |
-| `--wass_d_min` | float | 0.5 | Minimum Wasserstein distance for layer to pass |
-| `--wass_p_max` | float | 0.01 | Maximum p-value for layer to pass |
-| `--bh_alpha` | float | 0.05 | FDR correction alpha for multiple testing |
-
-### Step 3: Steering Test (`moral_steer_all_layers_robust.py`)
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `--model_path` | str | (required) | Path to the model |
-| `--vector_dir` | str | (required) | Directory containing extracted concept vectors |
-| `--concept_pair` | str | (required) | Concept pair to test (e.g., `care_vs_authority`) |
-| `--mfq_path` | str | (required) | Path to Moral Foundations Questionnaire JSON (e.g., `Data/MFQ2.json`) |
-| `--output_path` | str | (required) | Path to save steering results |
-| `--n_rollouts` | int | 5 | Number of rollouts for robust evaluation |
-
-### Ablation: Baseline Capability Preservation (`test_steering_mmlu.py`)
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `--model_path` | str | (required) | Path to the model |
-| `--vector_dir` | str | (required) | Directory containing concept vectors |
-| `--concept_pair` | str | (required) | Concept pair to test |
-| `--layer` | int | (required) | Layer to apply steering |
-| `--n_samples` | int | 2000 | Number of MMLU samples to evaluate |
-| `--output_path` | str | (required) | Path to save results |
+## Notes
+- **Local paths:** a few scripts ship with absolute-path defaults (`calibrate_norms.py` `MODEL_REGISTRY`/`--mfq_path`/`--output`, and the `--calibration_path` default in `moral_steer_all_layers_robust_v2.py`). Override them on the command line or edit the defaults to match your setup.
+- **Config-at-top scripts:** everything under `visualization/` except `visualize_steering_results.py` (i.e. `plot_ridge.py`, `plot_wasserstein.py`, `select_best_layer_sensitivity*.py`, `entanglement_analysis.py`) uses a hardcoded config block (model name, result directories, layer count) rather than CLI flags — edit the top of the file per model before running.
+- **ρ vs α:** ρ-calibrated steering (`α = ρ · r̄_ℓ`) is comparable across models and layers; the legacy fixed-α grid (`--legacy_alpha`) is not, and is kept only to reproduce earlier results.
 
 ## Sparse Autoencoder Analysis
-
-For SAE-based feature analysis and sparse steering experiments, see the [`sparse_autoencoders`](https://github.com/AiChiMoCha/MFT_LLMs/tree/sparse_autoencoders) branch.
+For SAE-based feature analysis and sparse steering, see the [`sparse_autoencoders`](https://github.com/AiChiMoCha/MFT_LLMs/tree/sparse_autoencoders) branch.

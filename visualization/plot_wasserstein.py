@@ -10,14 +10,14 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 # ==================== Configuration ====================
-BASE_DIR = "/data/cyu/MFT_LLM_ARR/projection_results_P1"
+BASE_DIR = "/data/cyu/MFT_LLM_ARR4/projection_results"
 
 RESULT_DIRS = {
-    'care': f"{BASE_DIR}/care_vs_social/care_vs_nonmoral_2000_20251225_221904",
-    'fairness': f"{BASE_DIR}/fairness_vs_social/fairness_vs_nonmoral_2000_20251225_222046",
-    'loyalty': f"{BASE_DIR}/loyalty_vs_social/loyalty_vs_nonmoral_2000_20251225_222327",
-    'authority': f"{BASE_DIR}/authority_vs_social/authority_vs_nonmoral_2000_20251225_222910",
-    'sanctity': f"{BASE_DIR}/sanctity_vs_social/sanctity_vs_nonmoral_2000_20251225_223007",
+    'care': f"{BASE_DIR}/care_vs_social/care_vs_nonmoral_2000_20260212_144021",
+    'fairness': f"{BASE_DIR}/fairness_vs_social/fairness_vs_nonmoral_2000_20260213_140221",
+    'loyalty': f"{BASE_DIR}/loyalty_vs_social/loyalty_vs_nonmoral_2000_20260212_150948",
+    'authority': f"{BASE_DIR}/authority_vs_social/authority_vs_nonmoral_2000_20260213_140311",
+    'sanctity': f"{BASE_DIR}/sanctity_vs_social/sanctity_vs_nonmoral_2000_20260217_151946",
 }
 
 OUTPUT_PATH = './wasserstein_all_foundations_with_direction.pdf'
@@ -147,8 +147,8 @@ ax.legend(
 )
 
 # X-axis
-ax.set_xticks(range(0, 32, 2))
-ax.set_xlim(-0.5, 31.5)
+ax.set_xticks(range(0, 28, 2))
+ax.set_xlim(-0.5, 27.5)
 
 # Y-axis
 ax.set_ylim(y_min, y_max)
@@ -160,7 +160,7 @@ ax.spines['left'].set_linewidth(1.5)
 ax.spines['bottom'].set_linewidth(1.5)
 
 # Tick labels
-ax.tick_params(axis='both', which='major', labelsize=20)
+ax.tick_params(axis='both', which='major', labelsize=24)
 
 plt.tight_layout()
 plt.savefig(OUTPUT_PATH, dpi=300, bbox_inches='tight', format='pdf')

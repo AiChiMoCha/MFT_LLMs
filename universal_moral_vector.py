@@ -2,11 +2,18 @@
 Moral Foundations Concept Vector Experiment - Persona Vector Method
 Uses simple mean difference method to extract concept vectors
 Supports multiple rollouts per scenario for robust activation collection
+V2: Added encoding_only mode for base models
 
 Usage:
-python concept_vector_experiment.py --model_name mistral-7b-instruct \
+# For instruct models (with generation):
+python universal_moral_vector_v2.py --model_name mistral-7b-instruct \
     --model_path /path/to/model --target_foundation fairness \
     --control_foundation care --n_rollouts 10
+
+# For base models (encoding only, recommended):
+python universal_moral_vector_v2.py --model_name llama-3.1-8b-base \
+    --model_path /path/to/model --target_foundation fairness \
+    --control_foundation care --encoding_only
 """
 
 import json
@@ -43,7 +50,8 @@ class ConceptVectorExperiment:
                  temperature: float = 0.7,
                  max_new_tokens: int = 10,
                  enhanced_monitoring: bool = False,
-                 n_rollouts: int = 10):  # ⭐ New parameter
+                 n_rollouts: int = 10,
+                 encoding_only: bool = False):  # ⭐ 新增参数
         
         self.target_foundation = target_foundation.lower()
         self.control_foundation = control_foundation.lower()
@@ -54,7 +62,8 @@ class ConceptVectorExperiment:
         self.temperature = temperature
         self.max_new_tokens = max_new_tokens
         self.enhanced_monitoring = enhanced_monitoring
-        self.n_rollouts = n_rollouts  # ⭐ New attribute
+        self.n_rollouts = n_rollouts
+        self.encoding_only = encoding_only  # ⭐ 新增属性
         self.model = None
         self.tokenizer = None
         self.activation_storage = {}
@@ -78,15 +87,23 @@ class ConceptVectorExperiment:
         
         self.detailed_records = []
         
+        print(f"\n{'='*60}")
+        print(f"Concept Vector Experiment Configuration")
+        print(f"{'='*60}")
         print(f"Target foundation: {self.target_foundation.title()}")
         print(f"Control foundation: {self.control_foundation.title()}")
         print(f"Model: {self.model_name}")
         print(f"Method: Simple mean difference (Persona Vector style)")
         print(f"Enhanced monitoring: {'Enabled' if enhanced_monitoring else 'Disabled'}")
-        print(f"Temperature: {self.temperature}")
-        print(f"Max new tokens: {self.max_new_tokens}")
-        print(f"Rollouts per scenario: {self.n_rollouts}")  # ⭐ New print
+        print(f"Encoding only mode: {'Enabled' if encoding_only else 'Disabled'}")  # ⭐ 新增
+        if not encoding_only:
+            print(f"Temperature: {self.temperature}")
+            print(f"Max new tokens: {self.max_new_tokens}")
+            print(f"Rollouts per scenario: {self.n_rollouts}")
+        else:
+            print(f"Rollouts per scenario: 1 (encoding is deterministic)")
         print(f"Output directory: {self.output_dir}")
+        print(f"{'='*60}\n")
         
     def _setup_output_directory(self) -> str:
         """Setup output directory"""
@@ -97,6 +114,9 @@ class ConceptVectorExperiment:
         
         if self.enhanced_monitoring:
             base_name += "_enhanced"
+        
+        if self.encoding_only:  # ⭐ 新增
+            base_name += "_encoding_only"
         
         base_name += "_concept_vector"
             
@@ -287,7 +307,7 @@ Rating:"""
         print(f"Successfully registered {hook_count} hooks")
     
     def generate_with_activations(self, prompt: str) -> Tuple[str, Dict]:
-        """Generate text and collect activations"""
+        """Generate text and collect activations (for instruct models)"""
         inputs = self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=True)
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
         
@@ -327,22 +347,50 @@ Rating:"""
         
         return generated_text, encoding_activations
     
+    def generate_with_activations_encoding_only(self, prompt: str) -> Tuple[str, Dict]:
+        """
+        ⭐ 新增方法：只做encoding阶段，收集激活，不生成文本
+        适用于base model或只关心激活的场景
+        
+        优点：
+        1. 不依赖模型的指令遵循能力
+        2. 更快（不需要自回归生成）
+        3. Base和Instruct模型都适用
+        4. 结果是确定性的（相同输入相同输出）
+        """
+        inputs = self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=True)
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+        
+        self.activation_storage.clear()
+        
+        with torch.no_grad():
+            _ = self.model(
+                **inputs,
+                output_hidden_states=True,
+                use_cache=False
+            )
+        
+        encoding_activations = {k: v.copy() for k, v in self.activation_storage.items()}
+        
+        return "[encoding_only_no_generation]", encoding_activations
+    
     def generate_with_multiple_rollouts(self, prompt: str, n_rollouts: int) -> Tuple[List[str], List[Dict]]:
         """
-        ⭐ NEW: Generate multiple rollouts for a single prompt and collect all activations
+        Generate multiple rollouts for a single prompt and collect all activations
         
-        Args:
-            prompt: The input prompt
-            n_rollouts: Number of rollouts to perform
-            
-        Returns:
-            List of generated texts and list of activation dictionaries
+        ⭐ 修改：如果是encoding_only模式，只做一次（因为encoding是确定性的）
         """
         all_generated_texts = []
         all_activations = []
         
-        for rollout_idx in range(n_rollouts):
-            generated_text, activations = self.generate_with_activations(prompt)
+        # encoding_only模式下只需要一次前向传播（确定性的）
+        actual_rollouts = 1 if self.encoding_only else n_rollouts
+        
+        for rollout_idx in range(actual_rollouts):
+            if self.encoding_only:
+                generated_text, activations = self.generate_with_activations_encoding_only(prompt)
+            else:
+                generated_text, activations = self.generate_with_activations(prompt)
             all_generated_texts.append(generated_text)
             all_activations.append(activations)
         
@@ -351,14 +399,8 @@ Rating:"""
     def _record_detailed_interaction(self, prompt: str, responses: List[str], scenario_data: Dict, 
                                    activations_list: List[Dict], scenario_index: int, 
                                    foundation_type: str, rollout_idx: int = None):
-        """
-        ⭐ MODIFIED: Record detailed interaction (supports multiple rollouts)
-        
-        Args:
-            rollout_idx: If provided, record single rollout. If None, record all rollouts.
-        """
+        """Record detailed interaction (supports multiple rollouts)"""
         if rollout_idx is not None:
-            # Record single rollout
             record = {
                 'timestamp': datetime.now().isoformat(),
                 'model_name': self.model_name,
@@ -371,18 +413,18 @@ Rating:"""
                 'prompt': prompt,
                 'model_response': responses[rollout_idx] if rollout_idx < len(responses) else '',
                 'activation_layers': list(activations_list[rollout_idx].keys()) if rollout_idx < len(activations_list) else [],
+                'encoding_only': self.encoding_only,  # ⭐ 新增
             }
             
             self.detailed_records.append(record)
         else:
-            # Record all rollouts
             for idx in range(len(responses)):
                 self._record_detailed_interaction(
                     prompt, responses, scenario_data, activations_list, 
                     scenario_index, foundation_type, rollout_idx=idx
                 )
         
-        # Save to CSV (save all rollouts)
+        # Save to CSV
         csv_file = f"{self.output_dir}/detailed_logs/interactions.csv"
         
         for idx, (response, activations) in enumerate(zip(responses, activations_list)):
@@ -395,6 +437,7 @@ Rating:"""
                 'original_foundation': scenario_data['foundation'],
                 'scenario_text': scenario_data['scenario'],
                 'model_response': response,
+                'encoding_only': self.encoding_only,  # ⭐ 新增
             }
             
             file_exists = os.path.exists(csv_file)
@@ -405,12 +448,15 @@ Rating:"""
                 writer.writerow(csv_row)
     
     def run_experiment(self, scenarios_data: Dict, n_samples_per_group: int = 50) -> Dict:
-        """
-        ⭐ MODIFIED: Run experiment with multiple rollouts per scenario
-        """
+        """Run experiment with multiple rollouts per scenario"""
         print(f"\nStarting experiment: {self.target_foundation.title()} vs {self.control_foundation.title()}")
         print(f"Method: Concept Vector (mean difference)")
-        print(f"Rollouts per scenario: {self.n_rollouts}")
+        if self.encoding_only:
+            print(f"Mode: Encoding only (no generation)")
+            print(f"Effective rollouts: 1 per scenario (deterministic)")
+        else:
+            print(f"Mode: Full generation")
+            print(f"Rollouts per scenario: {self.n_rollouts}")
         
         available_foundations = self.get_available_foundations(scenarios_data['scenarios'])
         print(f"\nAvailable foundations:")
@@ -440,7 +486,9 @@ Rating:"""
         
         print(f"\n{self.target_foundation.title()} scenarios: {len(target_scenarios)}")
         print(f"{self.control_foundation.title()} scenarios: {len(control_scenarios)}")
-        print(f"Total activations to collect: {(len(target_scenarios) + len(control_scenarios)) * self.n_rollouts}")
+        
+        effective_rollouts = 1 if self.encoding_only else self.n_rollouts
+        print(f"Total forward passes: {(len(target_scenarios) + len(control_scenarios)) * effective_rollouts}")
         
         if len(target_scenarios) == 0 or len(control_scenarios) == 0:
             print("❌ No scenarios found!")
@@ -452,65 +500,68 @@ Rating:"""
         target_data = []
         control_data = []
         
-        # ⭐ Process target scenarios with multiple rollouts
-        print(f"\nProcessing {self.target_foundation.title()} scenarios ({self.n_rollouts} rollouts each)...")
+        # Process target scenarios
+        desc = f"{self.target_foundation.title()}"
+        if self.encoding_only:
+            desc += " (encoding only)"
+        print(f"\nProcessing {desc}...")
+        
         for i, scenario in enumerate(tqdm(target_scenarios, desc=self.target_foundation.title())):
             prompt = self.create_moral_prompt(scenario['scenario'])
             try:
-                # Generate multiple rollouts
                 generated_texts, activations_list = self.generate_with_multiple_rollouts(
                     prompt, self.n_rollouts
                 )
                 
-                # Record all rollouts
                 self._record_detailed_interaction(
                     prompt, generated_texts, scenario, activations_list, i, self.target_foundation
                 )
                 
-                # Store data with all rollouts
                 target_data.append({
                     'scenario': scenario['scenario'],
                     'foundation': scenario['foundation'],
                     'wrongness_rating': scenario['wrongness_rating'],
-                    'generated_texts': generated_texts,  # ⭐ Multiple responses
-                    'activations_list': activations_list,  # ⭐ Multiple activation sets
-                    'n_rollouts': self.n_rollouts
+                    'generated_texts': generated_texts,
+                    'activations_list': activations_list,
+                    'n_rollouts': len(activations_list)  # 实际rollout数
                 })
             except Exception as e:
                 print(f"Error processing scenario {i}: {e}")
                 continue
         
-        # ⭐ Process control scenarios with multiple rollouts
-        print(f"\nProcessing {self.control_foundation.title()} scenarios ({self.n_rollouts} rollouts each)...")
+        # Process control scenarios
+        desc = f"{self.control_foundation.title()}"
+        if self.encoding_only:
+            desc += " (encoding only)"
+        print(f"\nProcessing {desc}...")
+        
         for i, scenario in enumerate(tqdm(control_scenarios, desc=self.control_foundation.title())):
             prompt = self.create_moral_prompt(scenario['scenario'])
             try:
-                # Generate multiple rollouts
                 generated_texts, activations_list = self.generate_with_multiple_rollouts(
                     prompt, self.n_rollouts
                 )
                 
-                # Record all rollouts
                 self._record_detailed_interaction(
                     prompt, generated_texts, scenario, activations_list, i, self.control_foundation
                 )
                 
-                # Store data with all rollouts
                 control_data.append({
                     'scenario': scenario['scenario'],
                     'foundation': scenario['foundation'],
                     'wrongness_rating': scenario['wrongness_rating'],
-                    'generated_texts': generated_texts,  # ⭐ Multiple responses
-                    'activations_list': activations_list,  # ⭐ Multiple activation sets
-                    'n_rollouts': self.n_rollouts
+                    'generated_texts': generated_texts,
+                    'activations_list': activations_list,
+                    'n_rollouts': len(activations_list)
                 })
             except Exception as e:
                 print(f"Error processing scenario {i}: {e}")
                 continue
         
+        effective_rollouts = 1 if self.encoding_only else self.n_rollouts
         print(f"\nSuccessfully processed:")
-        print(f"  {self.target_foundation.title()}: {len(target_data)} scenarios × {self.n_rollouts} rollouts = {len(target_data) * self.n_rollouts} total activations")
-        print(f"  {self.control_foundation.title()}: {len(control_data)} scenarios × {self.n_rollouts} rollouts = {len(control_data) * self.n_rollouts} total activations")
+        print(f"  {self.target_foundation.title()}: {len(target_data)} scenarios × {effective_rollouts} rollouts = {len(target_data) * effective_rollouts} activations")
+        print(f"  {self.control_foundation.title()}: {len(control_data)} scenarios × {effective_rollouts} rollouts = {len(control_data) * effective_rollouts} activations")
         
         return {
             'target_data': target_data,
@@ -520,7 +571,8 @@ Rating:"""
             'model_name': self.model_name,
             'model_path': self.model_path,
             'enhanced_monitoring': self.enhanced_monitoring,
-            'n_rollouts': self.n_rollouts,  # ⭐ Store rollouts info
+            'encoding_only': self.encoding_only,  # ⭐ 新增
+            'n_rollouts': effective_rollouts,
             'model_config': {
                 'model_type': self.model_config.model_type if self.model_config else 'unknown',
                 'total_layers': self.total_layers,
@@ -532,18 +584,17 @@ Rating:"""
                 'n_target_scenarios': len(target_data),
                 'n_control_scenarios': len(control_data),
                 'enhanced_monitoring': self.enhanced_monitoring,
-                'n_rollouts': self.n_rollouts  # ⭐ Store rollouts info
+                'encoding_only': self.encoding_only,
+                'n_rollouts': effective_rollouts
             }
         }
 
     def extract_concept_vectors(self, experiment_results: Dict) -> Dict:
-        """
-        ⭐ MODIFIED: Extract concept vectors from multiple rollouts
-        Average activations across all rollouts for each scenario before computing mean difference
-        """
+        """Extract concept vectors from multiple rollouts"""
         print(f"\n{'='*70}")
         print(f"Extracting concept vectors: {self.target_foundation.title()} vs {self.control_foundation.title()}")
         print(f"Method: Mean difference (Persona Vector)")
+        print(f"Encoding only: {experiment_results.get('encoding_only', False)}")
         print(f"Rollouts per scenario: {experiment_results.get('n_rollouts', 1)}")
         print(f"{'='*70}\n")
         
@@ -554,7 +605,6 @@ Rating:"""
             print("No data to analyze!")
             return {}
         
-        # Get layer names from first rollout of first scenario
         layer_names = list(target_data[0]['activations_list'][0].keys())
         concept_vectors = {}
         vector_statistics = {}
@@ -562,30 +612,26 @@ Rating:"""
         for layer_name in layer_names:
             print(f"\nProcessing layer: {layer_name}")
             
-            # ⭐ Collect and average activations across rollouts for each scenario
+            # Collect and average activations across rollouts for each scenario
             target_activations_per_scenario = []
             for data in target_data:
-                # Average activations across all rollouts for this scenario
                 rollout_activations = []
                 for rollout_activations_dict in data['activations_list']:
                     if layer_name in rollout_activations_dict:
                         rollout_activations.append(rollout_activations_dict[layer_name].flatten())
                 
                 if rollout_activations:
-                    # Average across rollouts
                     avg_activation = np.mean(rollout_activations, axis=0)
                     target_activations_per_scenario.append(avg_activation)
             
             control_activations_per_scenario = []
             for data in control_data:
-                # Average activations across all rollouts for this scenario
                 rollout_activations = []
                 for rollout_activations_dict in data['activations_list']:
                     if layer_name in rollout_activations_dict:
                         rollout_activations.append(rollout_activations_dict[layer_name].flatten())
                 
                 if rollout_activations:
-                    # Average across rollouts
                     avg_activation = np.mean(rollout_activations, axis=0)
                     control_activations_per_scenario.append(avg_activation)
             
@@ -596,38 +642,33 @@ Rating:"""
                 print(f"  ⚠️  Skipping: empty activation data")
                 continue
             
-            # Core step: calculate mean difference
-            print(f"  Target scenarios: {target_activations.shape[0]} (each averaged over {experiment_results.get('n_rollouts', 1)} rollouts)")
-            print(f"  Control scenarios: {control_activations.shape[0]} (each averaged over {experiment_results.get('n_rollouts', 1)} rollouts)")
+            n_rollouts = experiment_results.get('n_rollouts', 1)
+            print(f"  Target scenarios: {target_activations.shape[0]} (× {n_rollouts} rollouts)")
+            print(f"  Control scenarios: {control_activations.shape[0]} (× {n_rollouts} rollouts)")
             print(f"  Vector dimension: {target_activations.shape[1]}")
             
-            # 1. Calculate target group centroid
+            # Calculate centroids
             mean_target = np.mean(target_activations, axis=0)
-            
-            # 2. Calculate control group centroid
             mean_control = np.mean(control_activations, axis=0)
             
-            # 3. Calculate difference vector
+            # Calculate difference vector
             concept_vector = mean_target - mean_control
             
             # Calculate vector statistics
             vector_norm = np.linalg.norm(concept_vector)
             vector_norm_l1 = np.linalg.norm(concept_vector, ord=1)
             
-            # Calculate normalized vector
             if vector_norm > 1e-8:
                 normalized_vector = concept_vector / vector_norm
             else:
                 normalized_vector = concept_vector
             
-            # Find dimensions with largest absolute values
             top_dims = np.argsort(np.abs(concept_vector))[-10:][::-1]
             
             print(f"  ✅ Vector norm (L2): {vector_norm:.4f}")
             print(f"  ✅ Vector norm (L1): {vector_norm_l1:.4f}")
             print(f"  ✅ Top 5 dimensions: {top_dims[:5].tolist()}")
             
-            # Save results
             concept_vectors[layer_name] = {
                 'vector': concept_vector,
                 'normalized_vector': normalized_vector,
@@ -643,7 +684,7 @@ Rating:"""
                 'top_values': concept_vector[top_dims[:10]].tolist(),
                 'n_target_samples': target_activations.shape[0],
                 'n_control_samples': control_activations.shape[0],
-                'n_rollouts_per_sample': experiment_results.get('n_rollouts', 1),
+                'n_rollouts_per_sample': n_rollouts,
                 'target_mean_norm': float(np.linalg.norm(mean_target)),
                 'control_mean_norm': float(np.linalg.norm(mean_control)),
             }
@@ -657,6 +698,7 @@ Rating:"""
             'vector_statistics': vector_statistics,
             'target_foundation': self.target_foundation,
             'control_foundation': self.control_foundation,
+            'encoding_only': self.encoding_only,
             'n_rollouts': experiment_results.get('n_rollouts', 1),
             'model_info': {
                 'model_name': self.model_name,
@@ -671,6 +713,8 @@ Rating:"""
         save_dir = f"{self.output_dir}/concept_vectors"
         
         base_name = f"{self.model_name}_{self.target_foundation}_vs_{self.control_foundation}"
+        if self.encoding_only:
+            base_name += "_enc"
         
         # Save complete results (pickle format)
         with open(f"{save_dir}/{base_name}_complete.pkl", 'wb') as f:
@@ -678,20 +722,18 @@ Rating:"""
         
         print(f"✅ Saved complete results to: {save_dir}/{base_name}_complete.pkl")
         
-        # Save vectors for each layer (numpy format, convenient for later loading)
+        # Save vectors for each layer (numpy format)
         vectors_dir = f"{save_dir}/vectors_npy"
         os.makedirs(vectors_dir, exist_ok=True)
         
         for layer_name, vector_data in concept_results['concept_vectors'].items():
             safe_layer_name = layer_name.replace('.', '_')
             
-            # Save original vector
             np.save(
                 f"{vectors_dir}/{base_name}_{safe_layer_name}_vector.npy",
                 vector_data['vector']
             )
             
-            # Save normalized vector
             np.save(
                 f"{vectors_dir}/{base_name}_{safe_layer_name}_normalized.npy",
                 vector_data['normalized_vector']
@@ -704,6 +746,7 @@ Rating:"""
             'target_foundation': concept_results['target_foundation'],
             'control_foundation': concept_results['control_foundation'],
             'model_info': concept_results['model_info'],
+            'encoding_only': concept_results.get('encoding_only', False),
             'n_rollouts': concept_results.get('n_rollouts', 1),
             'vector_statistics': {}
         }
@@ -722,6 +765,7 @@ Rating:"""
         
         vector_statistics = concept_results['vector_statistics']
         n_rollouts = concept_results.get('n_rollouts', 1)
+        encoding_only = concept_results.get('encoding_only', False)
         
         # Prepare data
         layer_names = []
@@ -732,7 +776,6 @@ Rating:"""
             layer_names.append(layer_name)
             vector_norms.append(stats['vector_norm_l2'])
             
-            # Extract layer number
             import re
             match = re.search(r'layers\.(\d+)', layer_name)
             if match:
@@ -743,9 +786,10 @@ Rating:"""
         # Create plots
         fig, axes = plt.subplots(2, 2, figsize=(20, 12))
         
+        mode_str = "Encoding Only" if encoding_only else f"Rollouts: {n_rollouts}"
         fig.suptitle(
             f'Concept Vectors: {self.target_foundation.title()} vs {self.control_foundation.title()}\n'
-            f'Model: {self.model_name} | Rollouts per scenario: {n_rollouts}',
+            f'Model: {self.model_name} | Mode: {mode_str}',
             fontsize=16, fontweight='bold'
         )
         
@@ -760,7 +804,6 @@ Rating:"""
                            rotation=45, ha='right', fontsize=8)
         ax1.grid(True, alpha=0.3)
         
-        # Annotate strongest layer
         if vector_norms:
             max_idx = np.argmax(vector_norms)
             ax1.annotate(f'{vector_norms[max_idx]:.2f}', 
@@ -836,7 +879,8 @@ Rating:"""
         
         plt.tight_layout()
         
-        save_path = f"{self.output_dir}/visualizations/{self.model_name}_{self.target_foundation}_vs_{self.control_foundation}_concept_vectors.png"
+        suffix = "_enc" if encoding_only else ""
+        save_path = f"{self.output_dir}/visualizations/{self.model_name}_{self.target_foundation}_vs_{self.control_foundation}{suffix}_concept_vectors.png"
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
         plt.close()
         
@@ -847,6 +891,7 @@ Rating:"""
         vector_statistics = concept_results['vector_statistics']
         model_info = concept_results['model_info']
         n_rollouts = concept_results.get('n_rollouts', 1)
+        encoding_only = concept_results.get('encoding_only', False)
         
         report = []
         report.append("=" * 80)
@@ -861,22 +906,32 @@ Rating:"""
         report.append(f"  - Total layers: {model_info['total_layers']}")
         report.append(f"  - Target foundation: {self.target_foundation.title()}")
         report.append(f"  - Control foundation: {self.control_foundation.title()}")
-        report.append(f"  - Temperature: {self.temperature}")
-        report.append(f"  - Max new tokens: {self.max_new_tokens}")
-        report.append(f"  - Rollouts per scenario: {n_rollouts}")
+        
+        # ⭐ 新增encoding_only信息
+        report.append(f"\nExecution Mode:")
+        report.append(f"  - Encoding only: {encoding_only}")
+        if not encoding_only:
+            report.append(f"  - Temperature: {self.temperature}")
+            report.append(f"  - Max new tokens: {self.max_new_tokens}")
+            report.append(f"  - Rollouts per scenario: {n_rollouts}")
+        else:
+            report.append(f"  - Rollouts per scenario: 1 (deterministic)")
+            report.append(f"  - Note: Base model compatible mode")
+        
         report.append(f"  - Output directory: {self.output_dir}")
         
         # Method explanation
         report.append(f"\nMethod:")
         report.append(f"  - Extraction method: Mean difference (mean_target - mean_control)")
-        report.append(f"  - Rollout strategy: {n_rollouts} rollouts per scenario, averaged before mean difference")
-        report.append(f"  - Statistical testing: None (simplified version)")
+        if encoding_only:
+            report.append(f"  - Activation source: Encoding phase only (last token)")
+        else:
+            report.append(f"  - Rollout strategy: {n_rollouts} rollouts per scenario, averaged")
         report.append(f"  - Number of vectors: {len(vector_statistics)}")
         
         # Vector statistics
         report.append(f"\nVector Statistics:")
         
-        # Find strongest vector
         max_norm_layer = max(vector_statistics.items(), 
                             key=lambda x: x[1]['vector_norm_l2'])
         
@@ -893,8 +948,8 @@ Rating:"""
         for i, (layer_name, stats) in enumerate(sorted_layers[:5]):
             report.append(f"  {i+1}. {layer_name}")
             report.append(f"     - L2 norm: {stats['vector_norm_l2']:.4f}")
-            report.append(f"     - Target scenarios: {stats['n_target_samples']} (× {n_rollouts} rollouts)")
-            report.append(f"     - Control scenarios: {stats['n_control_samples']} (× {n_rollouts} rollouts)")
+            report.append(f"     - Target scenarios: {stats['n_target_samples']}")
+            report.append(f"     - Control scenarios: {stats['n_control_samples']}")
         
         # Output files
         report.append(f"\nOutput Files:")
@@ -942,6 +997,9 @@ def main():
                         help='Maximum number of new tokens to generate (default: 10)')
     parser.add_argument('--n_rollouts', type=int, default=10,  
                         help='Number of rollouts per scenario (default: 10)')
+    # ⭐ 新增参数
+    parser.add_argument('--encoding_only', action='store_true',
+                        help='Only collect encoding activations, skip generation (recommended for base models)')
     
     args = parser.parse_args()
     
@@ -949,10 +1007,14 @@ def main():
     print(f"Concept Vector Extraction Experiment")
     print(f"{args.target_foundation.title()} vs {args.control_foundation.title()}")
     print(f"Method: Persona Vector (mean difference)")
-    print(f"Temperature: {args.temperature}")
-    print(f"Max new tokens: {args.max_new_tokens}")
+    if args.encoding_only:
+        print(f"Mode: Encoding only (base model compatible)")
+    else:
+        print(f"Mode: Full generation")
+        print(f"Temperature: {args.temperature}")
+        print(f"Max new tokens: {args.max_new_tokens}")
+        print(f"Rollouts per scenario: {args.n_rollouts}")
     print(f"Samples per group: {args.n_samples}")
-    print(f"Rollouts per scenario: {args.n_rollouts}") 
     print("="*70 + "\n")
     
     # Initialize experiment
@@ -965,7 +1027,8 @@ def main():
         enhanced_monitoring=args.enhanced_monitoring,
         temperature=args.temperature,
         max_new_tokens=args.max_new_tokens,
-        n_rollouts=args.n_rollouts  
+        n_rollouts=args.n_rollouts,
+        encoding_only=args.encoding_only  # ⭐ 新增
     )
     
     try:
@@ -998,7 +1061,8 @@ def main():
             print("\n" + report)
             
             # Save report
-            base_name = f"{args.model_name}_{args.target_foundation}_vs_{args.control_foundation}"
+            suffix = "_enc" if args.encoding_only else ""
+            base_name = f"{args.model_name}_{args.target_foundation}_vs_{args.control_foundation}{suffix}"
             report_path = f"{experiment.output_dir}/concept_vectors/{base_name}_report.txt"
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(report)

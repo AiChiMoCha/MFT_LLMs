@@ -1,3 +1,22 @@
-# scripts & logs
+# scripts & logs (per-run experiment drivers, not distributed)
 *.sh
 *.log
+
+# python cache
+__pycache__/
+*.pyc
+
+# extracted concept vectors — regenerate with universal_moral_vector.py
+MFV130/
+*.npy
+
+# experiment outputs & generated figures — not distributed
+results/
+projection_results/
+projection_results_*/
+analysis/
+files_unzipped/
+visualizations/
+
+# local per-layer norm calibration — regenerate with calibrate_norms.py
+steering_calibration.json

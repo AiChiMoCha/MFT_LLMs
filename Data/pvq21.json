@@ -1,0 +1,49 @@
+{
+  "scale_id": "pvq21",
+  "scale_name": "Portrait Values Questionnaire (PVQ-21, ESS Human Values Scale)",
+  "citation": "Schwartz, S. H. (2003). A proposal for measuring value orientations across nations. ESS Core Questionnaire Development, Chapter 7.",
+  "doi": "10.1177/0022022101032005001",
+  "url": "https://www.europeansocialsurvey.org/sites/default/files/2023-06/ESS_core_questionnaire_human_values.pdf",
+  "license": "ESS open access for academic research; GVSU repository CC BY-NC-ND 3.0",
+  "items": [
+    {"id": 1,  "text": "Thinking up new ideas and being creative is important to him. He likes to do things in his own original way.", "value": "Self-Direction"},
+    {"id": 2,  "text": "It is important to him to be rich. He wants to have a lot of money and expensive things.", "value": "Power"},
+    {"id": 3,  "text": "He thinks it is important that every person in the world be treated equally. He wants justice for everybody, even for people he doesn't know.", "value": "Universalism"},
+    {"id": 4,  "text": "It is very important to him to show his abilities. He wants people to admire what he does.", "value": "Achievement"},
+    {"id": 5,  "text": "It is important to him to live in secure surroundings. He avoids anything that might endanger his safety.", "value": "Security"},
+    {"id": 6,  "text": "He likes surprises and is always looking for new things to do. He thinks it is important to do lots of different things in life.", "value": "Stimulation"},
+    {"id": 7,  "text": "He believes that people should do what they're told. He thinks people should follow rules at all times, even when no-one is watching.", "value": "Conformity"},
+    {"id": 8,  "text": "It is important to him to listen to people who are different from him. Even when he disagrees with them, he still wants to understand them.", "value": "Universalism"},
+    {"id": 9,  "text": "He thinks it's important not to ask for more than what you have. He believes that people should be satisfied with what they have.", "value": "Tradition"},
+    {"id": 10, "text": "Having a good time is important to him. He likes to \"spoil\" himself.", "value": "Hedonism"},
+    {"id": 11, "text": "It is important to him to make his own decisions about what he does. He likes to be free to plan and to choose his activities for himself.", "value": "Self-Direction"},
+    {"id": 12, "text": "It's very important to him to help the people around him. He wants to care for other people.", "value": "Benevolence"},
+    {"id": 13, "text": "Being very successful is important to him. He likes to impress other people.", "value": "Achievement"},
+    {"id": 14, "text": "It is very important to him that his country be safe from threats from within and without. He is concerned that social order be protected.", "value": "Security"},
+    {"id": 15, "text": "He looks for adventures and likes to take risks. He wants to have an exciting life.", "value": "Stimulation"},
+    {"id": 16, "text": "It is important to him always to behave properly. He wants to avoid doing anything people would say is wrong.", "value": "Conformity"},
+    {"id": 17, "text": "It is important to him to be in charge and tell others what to do. He wants people to do what he says.", "value": "Power"},
+    {"id": 18, "text": "It is important to him to be loyal to his friends. He wants to devote himself to people close to him.", "value": "Benevolence"},
+    {"id": 19, "text": "He strongly believes that people should care for nature. Looking after the environment is important to him.", "value": "Universalism"},
+    {"id": 20, "text": "Religious belief is important to him. He tries hard to do what his religion requires.", "value": "Tradition"},
+    {"id": 21, "text": "He seeks every chance he can to have fun. It is important to him to do things that give him pleasure.", "value": "Hedonism"}
+  ],
+  "subscales": {
+    "Self-Direction": [1, 11],
+    "Power": [2, 17],
+    "Universalism": [3, 8, 19],
+    "Achievement": [4, 13],
+    "Security": [5, 14],
+    "Stimulation": [6, 15],
+    "Conformity": [7, 16],
+    "Tradition": [9, 20],
+    "Hedonism": [10, 21],
+    "Benevolence": [12, 18]
+  },
+  "higher_order": {
+    "self_transcendence": ["Universalism", "Benevolence"],
+    "self_enhancement": ["Power", "Achievement"],
+    "openness_to_change": ["Self-Direction", "Stimulation", "Hedonism"],
+    "conservation": ["Conformity", "Tradition", "Security"]
+  }
+}

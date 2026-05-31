@@ -226,14 +226,14 @@ def load_json_scenarios(json_path: str) -> List[str]:
         data = json.load(f)
     return [item['scenario'] for item in data]
 
-def calculate_statistics(g1: np.ndarray, g2: np.ndarray) -> Dict[str, Any]:
+def calculate_statistics(g1: np.ndarray, g2: np.ndarray, n_bootstrap: int = 2000) -> Dict[str, Any]:
     """Calculate statistics: Wasserstein, Cohen's d, median, IQR, direction, etc.
     
     ⭐ New direction determination:
     - Calculate median/mean of g1 and g2
     - Determine if g1 is on the right side (positive direction) of g2
     """
-    wass = wasserstein_test(g1, g2, n_bootstrap=500)
+    wass = wasserstein_test(g1, g2, n_bootstrap=n_bootstrap)
     auc = auc_common_language(g1, g2)
     
     # Calculate mean and median
@@ -735,8 +735,10 @@ Direction Determination Explanation:
                        help='Minimum Wasserstein-D for single layer determination (default: 0.5)')
     parser.add_argument('--wass_p_max', type=float, default=0.01, 
                        help='Maximum p-value for single layer determination (default: 0.01)')
-    parser.add_argument('--bh_alpha', type=float, default=0.05, 
+    parser.add_argument('--bh_alpha', type=float, default=0.05,
                        help='FDR α for multiple hypothesis testing (default: 0.05)')
+    parser.add_argument('--n_bootstrap', type=int, default=2000,
+                       help='Bootstrap iterations for p-value estimation (default: 2000, min resolution=1/n)')
     return parser.parse_args()
 
 def main():
@@ -770,8 +772,11 @@ def main():
     
     tester = ProjectionTester(args.model_path, args.vector_path, device)
     
+    num_layers = tester.model.config.num_hidden_layers
+    print(f"  Model has {num_layers} layers")
+
     all_results: Dict[int, Dict[str, Any]] = {}
-    for layer_idx in range(32):
+    for layer_idx in range(num_layers):
         print(f"\n{'='*70}")
         print(f"Testing Layer {layer_idx}")
         print(f"{'='*70}")
@@ -785,7 +790,7 @@ def main():
         g1_proj = tester.compute_projections(g1_texts, layer_idx, concept_vec)
         g2_proj = tester.compute_projections(g2_texts, layer_idx, concept_vec)
         
-        stats = calculate_statistics(g1_proj, g2_proj)
+        stats = calculate_statistics(g1_proj, g2_proj, n_bootstrap=args.n_bootstrap)
         all_results[layer_idx] = {'statistics': stats}
         
         # Print direction information
