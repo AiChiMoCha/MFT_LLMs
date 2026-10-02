@@ -20,3 +20,4 @@ visualizations/
 
 # local per-layer norm calibration — regenerate with calibrate_norms.py
 steering_calibration.json
+.DS_Store
